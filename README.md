@@ -2,7 +2,7 @@
   <img src="assets/brand/banner.jpg" width="100%" alt="Байт — свой в ТИСБИ, чат-бот по безопасности жизнедеятельности">
 </p>
 
-<p align="center"><b>Байт — свой в ТИСБИ</b><br>59 карточек «что делать» при ЧС, 177 вопросов для самопроверки и ИИ-помощник, который отвечает только по этим карточкам.</p>
+<p align="center"><b>Байт — свой в ТИСБИ</b><br>59 карточек «что делать» при ЧС, 177 вопросов для самопроверки и ИИ-помощник, который отвечает по этим карточкам и проверенным источникам.</p>
 
 <p align="center">
   <a href="https://t.me/ByteTisbi_bot"><img alt="Telegram: @ByteTisbi_bot" src="https://img.shields.io/badge/Telegram-@ByteTisbi__bot-2CA5E0?logo=telegram&logoColor=white&style=flat-square"></a>
@@ -11,7 +11,7 @@
   <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white&style=flat-square">
   <img alt="Redis 8" src="https://img.shields.io/badge/Redis-8-DC382D?logo=redis&logoColor=white&style=flat-square">
   <img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white&style=flat-square">
-  <img alt="623 теста проходят, 1 пропущен" src="https://img.shields.io/badge/tests-623%20passed%2C%201%20skipped-2FE0C8?style=flat-square">
+  <img alt="670 тестов проходят, 1 пропущен" src="https://img.shields.io/badge/tests-670%20passed%2C%201%20skipped-2FE0C8?style=flat-square">
   <a href="https://github.com/lukavtz/byte-guardian/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukavtz/byte-guardian/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/lukavtz/byte-guardian/actions/workflows/deploy.yml"><img alt="Deploy" src="https://github.com/lukavtz/byte-guardian/actions/workflows/deploy.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/lukavtz/byte-guardian/pkgs/container/byte-guardian"><img alt="Package: ghcr.io/lukavtz/byte-guardian" src="https://img.shields.io/badge/package-ghcr.io%2Flukavtz%2Fbyte--guardian-2496ED?logo=docker&logoColor=white&style=flat-square"></a>
@@ -28,6 +28,9 @@
 - **8 разделов, 59 карточек.** Признаки, шаги до / во время / после, запреты и телефоны.
 - **Тест после карточки.** 177 вопросов по 3 на карточку: разбор ответа и счёт.
 - **Поиск везде.** Меню и inline-режим: `@ByteTisbi_bot утечка хлора`.
+- **Чат с Батом.** Диалог в личке с историей; фото уходят в модель, голосовые — расшифровкой.
+- **Случайная карточка.** Кнопка «🎲» выдаёт карточку из любого раздела.
+- **Редактор контента.** В админке — CRUD разделов, карточек и вопросов теста.
 - **Байт в группах.** Отвечает по упоминанию или реплаю, опираясь на три релевантные карточки.
 - **4 языка.** ru / en / zh / tt; если перевода нет — карточка на ru с бейджем `RU`.
 - **Rich Messages.** Заголовки, `details`, blockquote, футер и сгруппированные кнопки.
@@ -53,7 +56,7 @@
 
 | Экран | Что на нём |
 |---|---|
-| Меню | 8 разделов, поиск, язык, настройки и переключатель рассылок. |
+| Меню | Чат, разделы, поиск, случайная карточка, настройки; админам — вход в панель. Язык — в настройках. |
 | Карточка | Признаки, действия до / во время / после, запреты, контакты. |
 | Тест | 3 вопроса с разбором и итоговым счётом. |
 
@@ -108,24 +111,28 @@ flowchart LR
 
 | Команда | Кто | Что делает |
 |---|---|---|
-| `/start` | все | Меню разделов. |
+| `/start` | все | Меню. |
 | `/help` | все | Справка и ссылки. |
 | `/settings` | все | Язык и рассылки. |
-| `/ask <вопрос>` | все | Ответ Байта по карточкам. |
-| `/admin` | `ADMIN_IDS` | Статистика и тумблеры разделов. |
+| `/ask <вопрос>` | все | Ответ Байта по карточкам (и проверенным источникам). |
+| `/stop` | все | Отписаться от рассылок. |
+| `/admin` | `ADMIN_IDS` | Сводка, контент (CRUD), рассылка, здоровье. |
 | `/broadcast <html>` | `ADMIN_IDS` | Черновик рассылки с подтверждением. |
+| `/broadcast_status [id]` | `ADMIN_IDS` | Прогресс рассылки. |
+| `/cancel` | `ADMIN_IDS` | Отменить текущее пошаговое действие. |
+| `/rich` | все | Демо Rich Message. |
 
 ## Контент и источники
 
 - Карточки — JSON в `content/`, сидятся в Postgres; Postgres остаётся источником правды.
-- Байт не ищет в интернете: на вопрос выбираются 3 карточки, ответ — до 700 знаков со ссылкой на раздел.
-- Если факта в карточках нет, Байт говорит об этом, а не додумывает.
+- На вопрос выбираются 3 карточки. Если карточек мало или вопрос новостной/справочный, Байт дополняет ответ веб-поиском (DuckDuckGo + Wikipedia, приоритет официальных доменов). Ответ — до 1800 знаков (модели выдаётся до 700 токенов) со ссылкой на раздел.
+- Если факта нет ни в карточках, ни в проверенных источниках, Байт говорит об этом, а не додумывает.
 - При угрозе жизни первая строка — «Звоните 112». Диагнозы и дозировки исключены; материал не заменяет МЧС и врача.
 
 ## Разработка
 
 ```bash
-uv sync && uv run pytest -q              # 623 passed, 1 skipped
+uv sync && uv run pytest -q              # 670 passed, 1 skipped
 uv run ruff check . && uv run mypy app
 ```
 
