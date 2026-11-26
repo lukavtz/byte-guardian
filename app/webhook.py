@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from importlib import import_module
 from typing import Any
 
 from aiogram import Bot, Dispatcher
@@ -12,10 +11,7 @@ from sqlalchemy import text
 from app.config import Settings
 from app.runtime.health import register_health_routes
 
-try:
-    from app.runtime.miniapp_session import SECURITY_HEADERS
-except ModuleNotFoundError:  # miniapps feature is not enabled
-    SECURITY_HEADERS = {}
+SECURITY_HEADERS: dict[str, str] = {}
 
 MAX_BODY_BYTES = 1_048_576
 WEBHOOK_PATH = "/webhook"
@@ -57,15 +53,7 @@ def readiness_probes(
     return probes
 
 
-def register_miniapp_routes(app: web.Application, settings: Settings) -> bool:
-    try:
-        module: Any = import_module("app.services.miniapp")
-    except ModuleNotFoundError as error:
-        if error.name != "app.services.miniapp":
-            raise
-        return False
-    module.register_routes(app, settings)
-    return True
+
 
 
 def create_webhook_app(
@@ -91,6 +79,5 @@ def create_webhook_app(
         app["readiness_probes"],
         include_metrics=settings.metrics_enabled,
     )
-    register_miniapp_routes(app, settings)
     setup_application(app, dispatcher, bot=bot)
     return app

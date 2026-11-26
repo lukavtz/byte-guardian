@@ -58,8 +58,6 @@ class Settings(BaseSettings):
     queue_max_attempts: int = Field(default=5, ge=1)
     queue_visibility_timeout_seconds: int = Field(default=60, ge=1)
     worker_id: str = ""
-    miniapp_session_ttl_seconds: int = Field(default=86400, ge=300, le=2592000)
-    miniapp_allowed_origins: str = ""
     otel_exporter_otlp_endpoint: str = ""
     otel_service_name: str = ""
     sentry_dsn: str = ""

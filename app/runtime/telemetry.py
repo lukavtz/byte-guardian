@@ -54,4 +54,3 @@ TELEGRAM_API_DURATION_SECONDS = Histogram(
 JOB_DURATION_SECONDS = Histogram("job_duration_seconds", "Queued job execution duration in seconds")
 JOB_FAILURES_TOTAL = Counter("job_failures_total", "Queued job failures")
 QUEUE_DEPTH = Gauge("queue_depth", "Pending jobs in the queue")
-MINIAPP_SESSIONS_ACTIVE = Gauge("miniapp_sessions_active", "Active Mini App sessions")
