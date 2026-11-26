@@ -258,7 +258,7 @@ async def on_game(
         await query.answer(t(locale, "game.private"), show_alert=True)
         return
 
-    seed = secrets.token_hex(2)
+    seed = secrets.token_hex(8)
     questions = pick_questions(repo.quizzes(parsed.arg, locale), seed)
     if not questions:
         await query.answer(t(locale, "errors.generic"), show_alert=True)

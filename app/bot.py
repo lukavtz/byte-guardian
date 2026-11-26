@@ -20,7 +20,7 @@ from app.handlers.nav import menu_screen
 from app.middlewares.allowlist import AllowlistMiddleware
 from app.middlewares.callback_ack import CallbackAckMiddleware
 from app.middlewares.dedupe import DedupeMiddleware
-from app.middlewares.rate_limit import RateLimitMiddleware
+from app.middlewares.rate_limit import CallbackRateLimitMiddleware, RateLimitMiddleware
 from app.middlewares.repo import RepoMiddleware
 from app.middlewares.user_sync import UserSyncMiddleware
 from app.runtime.queue import Queue
@@ -132,6 +132,8 @@ def create_dispatcher(settings: Settings, bot: Bot, redis: Redis | None) -> Disp
     dispatcher.workflow_data["settings"] = settings
     # Registered before handlers so a failing callback handler still stops the spinner.
     dispatcher.callback_query.middleware(CallbackAckMiddleware())
+    # Outer: the tap budget must count once per update, not once per router.
+    dispatcher.callback_query.outer_middleware(CallbackRateLimitMiddleware(redis))
     if session_factory is not None:
         dispatcher.update.middleware(UserSyncMiddleware(session_factory))
     if session_factory is None:

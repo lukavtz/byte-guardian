@@ -191,10 +191,12 @@ def build_messages(
     user = f"Язык ответа: {locale}\nВопрос: {question.strip()}"
     if blocks:
         user += "\n\nКарточки:\n" + "\n\n".join(blocks)
-    if web:
+    urgent = emergency(question)
+    # No web context on a life-threat: the emergency directive outranks it.
+    if web and not urgent:
         user += f"\n\n{web}"
     system = SYSTEM_PROMPT + format_skills(question, locale)
-    if emergency(question):
+    if urgent:
         system += EMERGENCY_DIRECTIVE
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system},

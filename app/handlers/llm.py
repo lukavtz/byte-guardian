@@ -28,6 +28,7 @@ from app.services.llm import (
     RateLimiter,
     build_messages,
     context_cards,
+    emergency,
     is_addressed,
     strip_html,
     strip_mention,
@@ -174,6 +175,10 @@ def _cited_sources(answer: str, results: list[WebResult]) -> list[tuple[str, str
 
 async def _web_context(question: str, cards: list[CardView]) -> tuple[str, list[WebResult]]:
     """Search only on weak card coverage or a time-sensitive question."""
+    # A life-threat skips the network entirely: nothing from the web may dilute
+    # the emergency path. (Full PII stripping on the query is a separate fix.)
+    if emergency(question):
+        return "", []
     if len(cards) >= STRONG_CARDS and not WEB_QUESTION_RE.search(question):
         return "", []
     try:

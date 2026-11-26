@@ -500,7 +500,7 @@ def render_card(
         quiz_buttons = [
             rich_button(
                 t(locale, "button.quiz"),
-                data=cb_quiz_next(card.slug, "start", secrets.token_hex(2)),
+                data=cb_quiz_next(card.slug, "start", secrets.token_hex(8)),
                 style="primary",
                 icon=("test", "✅"),
             )
@@ -634,7 +634,7 @@ def render_result(
         rich_row(
             rich_button(
                 t(locale, "button.retry"),
-                data=cb_quiz_next(slug, "start", secrets.token_hex(2)),
+                data=cb_quiz_next(slug, "start", secrets.token_hex(8)),
                 style="success" if passed else "primary",
                 icon=("refresh", "🔄"),
             )

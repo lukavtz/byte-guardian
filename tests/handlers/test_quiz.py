@@ -15,7 +15,7 @@ from app.services.quiz import answer_of, owner_of, pick_questions, record_answer
 TG_ID = 1001
 OTHER_ID = 2002
 SLUG = "fire-home"
-SEED = "a3f1"
+SEED = "a3f10b2c3d4e5f60"
 
 
 def _quiz(qid: str, answer: int = 0) -> QuizView:
@@ -486,7 +486,7 @@ async def test_retry_starts_a_fresh_seed() -> None:
     bot = FakeBot()
 
     await quiz_handler.quiz_callback(
-        callback=_callback(cb_quiz_next(SLUG, "start", "ffff"), bot),
+        callback=_callback(cb_quiz_next(SLUG, "start", "ffffffffffffffff"), bot),
         bot=bot,
         repo=FakeRepo(_quizzes()),
         session_factory=db.factory(),
@@ -495,7 +495,7 @@ async def test_retry_starts_a_fresh_seed() -> None:
     assert db.rows == []
     html = _screen_html(bot.calls[-1])
     assert "Вопрос 1 из 3" in html
-    assert pick_questions(_quizzes(), "ffff")[0].prompt in html
+    assert pick_questions(_quizzes(), "ffffffffffffffff")[0].prompt in html
 
 
 @pytest.mark.asyncio

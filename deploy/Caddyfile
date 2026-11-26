@@ -1,4 +1,10 @@
 bot.example.com {
-  encode zstd gzip
-  reverse_proxy bot:8080
+	encode zstd gzip
+	# Only the Telegram webhook is public; health/metrics stay internal.
+	handle /webhook {
+		reverse_proxy bot:8080
+	}
+	handle {
+		respond "Not Found" 404
+	}
 }

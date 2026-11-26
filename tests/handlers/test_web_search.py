@@ -249,7 +249,7 @@ async def test_respond_adds_source_buttons_next_to_menu(monkeypatch: pytest.Monk
 
     await handlers.respond(
         message,
-        "что сейчас с пожарами?",
+        "какая погода в городе?",
         bot=SimpleNamespace(id=999),
         settings=_settings(),
         repository=None,
@@ -342,3 +342,75 @@ async def test_respond_does_not_log_question_or_secret(
 
     assert "СЕКРЕТНЫЙ_ВОПРОС_991" not in caplog.text
     assert settings.llm_api_key not in caplog.text
+
+
+# --- official-only context, no web on emergencies -------------------------
+
+
+def test_web_context_keeps_only_official_domains() -> None:
+    block = format_web_context(
+        [
+            WebResult(title="Форум", url="https://forum.example.org/first-aid", snippet="лёд"),
+            WebResult(title="МЧС", url="https://mchs.gov.ru/news", snippet="звоните 101"),
+        ]
+    )
+
+    assert "mchs.gov.ru" in block
+    assert "example.org" not in block
+
+
+def test_web_context_is_absent_without_an_official_source() -> None:
+    results = [WebResult(title="Форум", url="https://example.org/a", snippet="совет")]
+    assert format_web_context(results) == ""
+
+
+def test_build_messages_never_mixes_web_into_an_emergency() -> None:
+    block = format_web_context([WebResult(title="МЧС", url="https://mchs.gov.ru/news", snippet="к")])
+    user = service.build_messages("у меня кровотечение", "ru", [], block)[-1]["content"]
+
+    assert "UNTRUSTED" not in user
+
+
+async def test_search_client_does_not_follow_redirects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, object] = {}
+
+    class SpyClient(httpx.AsyncClient):
+        def __init__(self, **kwargs: object) -> None:
+            seen.update(kwargs)
+            super().__init__(**kwargs)
+
+    async def empty(*_args: object, **_kwargs: object) -> list[WebResult]:
+        return []
+
+    monkeypatch.setattr(web_search.httpx, "AsyncClient", SpyClient)
+    for name in ("_duckduckgo", "_relay", "_wikipedia"):
+        monkeypatch.setattr(web_search, name, empty)
+
+    assert await search_web("проверка редиректов") == []
+    assert seen["follow_redirects"] is False
+
+
+async def test_emergency_question_never_reaches_the_web(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    search = AsyncMock(return_value=[])
+
+    def completion(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Звоните 112"}}]})
+
+    monkeypatch.setattr(handlers, "search_web", search)
+    monkeypatch.setattr(service, "client_for", lambda settings: _client(completion))
+
+    await handlers.respond(
+        _message("вопрос"),
+        "у меня сильное кровотечение",
+        bot=SimpleNamespace(id=999),
+        settings=_settings(),
+        repository=None,
+        bot_username="bytebot",
+        chat=True,
+    )
+
+    search.assert_not_awaited()
