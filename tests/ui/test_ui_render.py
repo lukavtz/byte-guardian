@@ -690,16 +690,17 @@ def test_sections_screen_never_exceeds_eight_categories() -> None:
     assert "b1:cat:c8:1" not in _data(screen.html)
 
 
-def test_chat_screen_has_one_styled_way_out() -> None:
+def test_chat_screen_has_a_green_menu_and_a_danger_way_out() -> None:
     screen = render_chat(LOCALE)
     assert "<h1>" in screen.html and "Чат с Байтом" in screen.html
     assert "Напишите вопрос по БЖД — отвечу по карточкам." in screen.html
     rows = _rows(screen.html)
-    assert len(rows) == 1 and len(rows[0]) == 1
-    exit_button = rows[0][0]
+    assert len(rows) == 2 and all(len(row) == 1 for row in rows)
+    menu, exit_button = rows[0][0], rows[1][0]
+    assert menu["data"] == "b1:menu" and menu["style"] == "success"
     assert exit_button["data"] == "b1:chat_exit"
     assert exit_button["style"] == "danger"
-    assert "Меню" not in exit_button["label"]
+    assert exit_button["label"] != menu["label"]
 
 
 # --- category ------------------------------------------------------------
@@ -1240,19 +1241,21 @@ def test_share_url_encodes_the_deep_link_and_a_human_message() -> None:
 
     assert url.startswith("https://t.me/share/url?")
     assert query["url"] == ["https://t.me/byte_bot?start=card_fire-home"]
-    assert query["text"] == ["Пожар в квартире\nЗвоните 101\nБайт · ТИСБИ"]
+    assert query["text"] == ["Пожар в квартире\nБайт · ТИСБИ"]
     assert "%20" in url and "+" not in url
     assert "—" not in url and "…" not in query["text"][0]
 
 
-def test_share_text_trims_a_long_action_without_cutting_a_word() -> None:
+def test_share_text_is_the_question_whole_without_an_ellipsis() -> None:
     card = dataclasses.replace(_card(), during=(), summary="слово " * 60)
     lines = share_text(card).splitlines()
 
-    assert lines[0] == "Пожар в квартире"
-    assert lines[-1] == "Байт · ТИСБИ"
-    assert lines[1].endswith("…") and len(lines[1]) <= 181
-    assert lines[1][:-1].rstrip().endswith("слово")
+    assert lines == ["Пожар в квартире", "Байт · ТИСБИ"]
+    assert "слово" not in share_text(card)
+    assert "…" not in share_text(card)
+    # The invite link is the `url` parameter, not text pasted into the caption.
+    query = parse_qs(urlparse(share_url("byte_bot", card)).query)
+    assert query["url"] == ["https://t.me/byte_bot?start=card_fire-home"]
 
 
 def test_share_without_a_username_still_shares_the_text() -> None:

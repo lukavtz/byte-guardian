@@ -32,7 +32,9 @@ RETRY_DELAY = 0.5
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 CARD_LIMIT = 3
 FIELD_LIMIT = 300
-TEXT_LIMIT = 1800
+# One Bot API message stops at 4096 characters; the budget leaves room for the
+# markup the sanitizer adds, so a chunk never trips the platform ceiling.
+TEXT_LIMIT = 4000
 ALLOWED_TAGS = frozenset({"b", "i", "u", "s", "code", "br"})
 VOID_TAGS = frozenset({"br"})
 
@@ -473,10 +475,12 @@ class _Cleaner(HTMLParser):
 
 
 def strip_html(text: str) -> str:
-    """Keep b/i/u/s/code, escape the rest, cap 1800 chars.
+    """Keep b/i/u/s/code, escape the rest, cap `TEXT_LIMIT` chars.
 
     Breaks stay literal `\\n`: `sendMessage` HTML has no `<br/>`, so a raw
-    newline is the only form Bot API accepts in a final answer.
+    newline is the only form Bot API accepts in a final answer. The cap is a
+    single-message guard; `split_answer` is the path that keeps a long answer
+    whole.
     """
     cleaner = _Cleaner()
     cleaner.feed(markdown_to_html(text or ""))
@@ -487,6 +491,51 @@ def strip_html(text: str) -> str:
 def rich_html(text: str) -> str:
     """`strip_html` for a rich message, where a raw newline collapses."""
     return strip_html(text).replace("\n", "<br/>")
+
+
+def split_answer(
+    text: str,
+    limit: int = TEXT_LIMIT,
+    render: Callable[[str], str] = strip_html,
+) -> list[str]:
+    """The whole answer as one or more messages, cut on paragraph/word bounds.
+
+    An answer longer than one Bot API message continues in the next one; the
+    tail is never dropped behind a «…». `render` is the sanitizer the caller
+    will send with, so the fit is measured on the text the platform receives.
+    """
+    value = text.strip()
+    if not value:
+        return []
+    rendered = render(value)
+    if len(rendered) <= limit:
+        return [rendered]
+    chunks: list[str] = []
+    rest = value
+    while rest:
+        rendered = render(rest)
+        if len(rendered) <= limit:
+            chunks.append(rendered)
+            break
+        low, high = 1, len(rest)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if len(render(rest[:middle])) <= limit:
+                low = middle
+            else:
+                high = middle - 1
+        cut = low
+        # Never cut mid-word when a paragraph, a line, or a space is nearby.
+        for break_at in ("\n\n", "\n", " "):
+            found = rest.rfind(break_at, 0, cut)
+            if found > cut // 2:
+                cut = found
+                break
+        piece = render(rest[:cut].strip())
+        rest = rest[cut:].strip()
+        if piece:
+            chunks.append(piece)
+    return chunks
 
 
 class _Bucket:

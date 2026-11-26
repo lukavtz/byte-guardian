@@ -39,6 +39,12 @@ def _esc(value: object, quote: bool = False) -> str:
 
 
 def _clip(value: object, limit: int) -> str:
+    """One line, capped to a Bot API platform limit.
+
+    Inline result `title` and `description` are fixed-width tabs: Telegram caps
+    them at 100/200 characters and rejects longer fields, so the cut is the
+    platform's rule, not a display choice. The «…» marks the missing tail.
+    """
     text = " ".join(str(value).split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
