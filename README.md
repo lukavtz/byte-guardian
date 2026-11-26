@@ -11,7 +11,7 @@
   <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white&style=flat-square">
   <img alt="Redis 8" src="https://img.shields.io/badge/Redis-8-DC382D?logo=redis&logoColor=white&style=flat-square">
   <img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white&style=flat-square">
-  <img alt="670 тестов проходят, 1 пропущен" src="https://img.shields.io/badge/tests-670%20passed%2C%201%20skipped-2FE0C8?style=flat-square">
+  <img alt="692 теста проходят, 1 пропущен" src="https://img.shields.io/badge/tests-692%20passed%2C%201%20skipped-2FE0C8?style=flat-square">
   <a href="https://github.com/lukavtz/byte-guardian/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukavtz/byte-guardian/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/lukavtz/byte-guardian/actions/workflows/deploy.yml"><img alt="Deploy" src="https://github.com/lukavtz/byte-guardian/actions/workflows/deploy.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/lukavtz/byte-guardian/pkgs/container/byte-guardian"><img alt="Package: ghcr.io/lukavtz/byte-guardian" src="https://img.shields.io/badge/package-ghcr.io%2Flukavtz%2Fbyte--guardian-2496ED?logo=docker&logoColor=white&style=flat-square"></a>
@@ -132,7 +132,7 @@ flowchart LR
 ## Разработка
 
 ```bash
-uv sync && uv run pytest -q              # 670 passed, 1 skipped
+uv sync && uv run pytest -q              # 692 passed, 1 skipped
 uv run ruff check . && uv run mypy app
 ```
 
