@@ -1,0 +1,156 @@
+name: healthcheck
+
+# Независимый watchdog прода: cron раз в 20 минут плюс ручной запуск.
+# Деплой-гейт проверяет старт один раз; schedule ловит смерть процесса между деплоями.
+# Failed scheduled run => GitHub шлёт владельцу письмо.
+# НЕ проверять бота через Telegram getUpdates: он крадёт long-poll и рвёт живой polling.
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: healthcheck
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ALTARE_HOST: ${{ secrets.ALTARE_HOST }}
+      ALTARE_PORT: ${{ secrets.ALTARE_PORT }}
+      ALTARE_USER: ${{ secrets.ALTARE_USER }}
+      ALTARE_SSH_KEY: ${{ secrets.ALTARE_SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+    steps:
+      - name: Preflight
+        id: preflight
+        run: |
+          missing=""
+          if [ -z "$ALTARE_HOST" ]; then missing="$missing ALTARE_HOST"; fi
+          if [ -z "$ALTARE_SSH_KEY" ]; then missing="$missing ALTARE_SSH_KEY"; fi
+          if [ -n "$missing" ]; then
+            echo "::notice::healthcheck skipped: missing secrets:$missing (see docs/MONITORING.md)"
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "port=${ALTARE_PORT:-22}" >> "$GITHUB_OUTPUT"
+          echo "user=${ALTARE_USER:-root}" >> "$GITHUB_OUTPUT"
+
+      - name: Install SSH key
+        if: steps.preflight.outputs.ok == '1'
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$ALTARE_SSH_KEY" > ~/.ssh/altare
+          chmod 600 ~/.ssh/altare
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
+            echo "using pinned SSH_KNOWN_HOSTS"
+          else
+            echo "::warning::SSH_KNOWN_HOSTS not set; falling back to ssh-keyscan (TOFU)"
+            for i in 1 2 3; do
+              if ssh-keyscan -p "${{ steps.preflight.outputs.port }}" -H "$ALTARE_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then
+                break
+              fi
+              echo "keyscan attempt $i failed, retrying"
+              sleep 3
+            done
+          fi
+
+      - name: Liveness probe over SSH (retry 2)
+        if: steps.preflight.outputs.ok == '1'
+        run: |
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then strict=yes; else strict=accept-new; fi
+          for attempt in 1 2; do
+            echo "watchdog attempt $attempt/2"
+            out=$(mktemp)
+            set +e
+            ssh -i ~/.ssh/altare \
+                -p "${{ steps.preflight.outputs.port }}" \
+                -o BatchMode=yes -o ConnectTimeout=15 \
+                -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
+                -o StrictHostKeyChecking=$strict \
+                "${{ steps.preflight.outputs.user }}@$ALTARE_HOST" \
+                'bash -s' >"$out" 2>&1 <<'REMOTE'
+          set -u
+          fail=0
+
+          # 1. Оба процесса supervisor должны быть RUNNING.
+          status=$(/usr/bin/supervisorctl status bytebot-bot bytebot-worker 2>&1) || \
+            status=$(sudo -n /usr/bin/supervisorctl status bytebot-bot bytebot-worker 2>&1) || true
+          echo "supervisorctl status:"
+          printf '%s\n' "$status"
+          for svc in bytebot-bot bytebot-worker; do
+            if grep -Eq "^$svc[[:space:]].*RUNNING" <<< "$status"; then
+              echo "$svc: RUNNING"
+            else
+              echo "::error::$svc is not RUNNING (state above)"
+              fail=1
+            fi
+          done
+
+          # 2-3. HTTP-пробы: healthz (процесс жив), readyz (БД и Redis готовы).
+          probe() {
+            name=$1
+            url=$2
+            body=""
+            for i in 1 2 3; do
+              if body=$(curl -fsS --max-time 5 "$url" 2>&1); then
+                echo "$name: ok ($body)"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::$name failed after 3 tries on $url: $body"
+            return 1
+          }
+          probe healthz http://localhost:8080/healthz || fail=1
+          probe readyz http://localhost:8080/readyz || fail=1
+
+          # 4. Автостарт supervisor после ребута хоста: только предупреждение.
+          if enabled=$(systemctl is-enabled supervisor 2>&1); then
+            echo "supervisor is-enabled: $enabled"
+          else
+            echo "::warning::supervisor is not enabled at boot ($enabled); a host reboot will not bring the bot back"
+          fi
+
+          # 5. Какой коммит реально крутится на проде.
+          if head=$(cd /opt/bytebot && git rev-parse --short HEAD 2>&1); then
+            echo "prod HEAD: $head"
+          else
+            echo "::warning::cannot read /opt/bytebot git HEAD: $head"
+          fi
+
+          exit "$fail"
+          REMOTE
+            status=$?
+            set -e
+            cat "$out"
+            if [ "$status" -eq 0 ]; then
+              rm -f "$out"
+              exit 0
+            fi
+            if [ "$status" -eq 255 ]; then
+              if grep -Eqi 'banner|closed by remote|timed out' "$out"; then
+                echo "::error::Altare host likely stopped/powered off — run 'altr login && altr ws list' (start the server if it is stopped), then re-run; see docs/RUN.md §Runbook: прод-хост Altare недоступен" >&2
+              fi
+              rm -f "$out"
+              if [ "$attempt" -lt 2 ]; then
+                echo "SSH transport failed, retrying in 10s" >&2
+                sleep 10
+                continue
+              fi
+              echo "::error::watchdog: SSH to Altare failed after 2 attempts" >&2
+              exit 1
+            fi
+            rm -f "$out"
+            echo "::error::watchdog: prod liveness check failed (details above); see docs/MONITORING.md" >&2
+            exit 1
+          done
