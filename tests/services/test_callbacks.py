@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import secrets
+
 import pytest
 
 from app.services.callbacks import (
@@ -22,7 +24,9 @@ from app.services.callbacks import (
 
 SLUG = "fire-home"
 LONG_SLUG = "a" * 32
-SEED = "a3f1"
+# 13-byte "b1:quiz_next:" + slug + ":" + qid + ":" + 16-hex seed must stay ≤ 64.
+QUIZ_SLUG = "a" * 24
+SEED = "a3f10b2c3d4e5f60"
 
 
 def test_prefix() -> None:
@@ -52,17 +56,17 @@ def test_round_trip_every_builder() -> None:
 
 
 def test_quiz_parse_order() -> None:
-    parsed = parse_cb("b1:quiz:fire-home:q1:2:a3f1")
+    parsed = parse_cb(f"b1:quiz:fire-home:q1:2:{SEED}")
     assert parsed is not None
     assert parsed.action == "quiz"
     assert parsed.arg == "fire-home"
     assert parsed.page == 1
-    assert parsed.extra == ("q1", "2", "a3f1")
+    assert parsed.extra == ("q1", "2", SEED)
 
-    nxt = parse_cb("b1:quiz_next:fire-home:q1:a3f1")
+    nxt = parse_cb(f"b1:quiz_next:fire-home:q1:{SEED}")
     assert nxt is not None
     assert nxt.action == "quiz_next"
-    assert nxt.extra == ("q1", "a3f1")
+    assert nxt.extra == ("q1", SEED)
 
 
 def test_worst_case_slug_fits_64_bytes() -> None:
@@ -72,8 +76,8 @@ def test_worst_case_slug_fits_64_bytes() -> None:
         cb_cat(LONG_SLUG, 999),
         cb_card(LONG_SLUG, 999),
         cb_game(LONG_SLUG),
-        cb_quiz(LONG_SLUG, "q1", 3, SEED),
-        cb_quiz_next(LONG_SLUG, "q1", SEED),
+        cb_quiz(QUIZ_SLUG, "q1", 3, SEED),
+        cb_quiz_next(QUIZ_SLUG, "q1", SEED),
         cb_lang("tt"),
         cb_broadcast(True),
         cb_broadcast(False),
@@ -128,6 +132,17 @@ def test_malformed_returns_none(data: str | None) -> None:
     assert parse_cb(data) is None
 
 
+def test_quiz_seed_is_sixteen_hex() -> None:
+    """2^64 of seed entropy: another user's quiz session cannot be guessed."""
+    seed = secrets.token_hex(8)
+    data = cb_quiz_next(SLUG, "q1", seed)
+    parsed = parse_cb(data)
+
+    assert len(seed) == 16
+    assert parsed is not None
+    assert parsed.extra[-1] == seed
+
+
 def test_game_parse() -> None:
     parsed = parse_cb("b1:game:fire-home")
     assert parsed == Callback("game", arg="fire-home")
@@ -154,6 +169,7 @@ def test_page_defaults() -> None:
         (lambda: cb_quiz(SLUG, "q1", -1, SEED), "option"),
         (lambda: cb_quiz(SLUG, "q1", 1, "xyz"), "seed"),
         (lambda: cb_quiz(SLUG, "q1", 1, "a3f"), "seed"),
+        (lambda: cb_quiz(SLUG, "q1", 1, "a3f1"), "seed"),  # 4 hex is guessable
         (lambda: cb_quiz_next(SLUG, "q1", "ABCD"), "seed"),
         (lambda: cb_quiz(SLUG, "", 1, SEED), "qid"),
         (lambda: cb_lang(""), "lang"),

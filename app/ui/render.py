@@ -322,8 +322,9 @@ def render_language(locale: str, names: Mapping[str, str]) -> RichScreen:
 
 
 def render_chat(locale: str) -> RichScreen:
-    """One lead line and one danger exit — no duplicate menu row."""
+    """One lead line, the green way home, and the danger exit."""
     rows = [
+        rich_row(menu_button(locale)),
         rich_row(
             rich_button(
                 t(locale, "button.chat_exit"),
@@ -331,7 +332,7 @@ def render_chat(locale: str) -> RichScreen:
                 style="danger",
                 icon=("cancel", "❌"),
             )
-        )
+        ),
     ]
     heading = f"{premium('support', '💬')} {_esc(t(locale, 'chat.title'))}"
     html = _header("chat", heading, f"<p>{_esc(t(locale, 'chat.lead'))}</p>")
@@ -447,22 +448,14 @@ def _card_html(card: CardView, locale: str, shown: list[int], summary: str | Non
     )
 
 
-SHARE_LIMIT = 180
-
-
-def _short(value: str, limit: int = SHARE_LIMIT) -> str:
-    """One line, cut at a word boundary; «…» only when something was cut."""
-    text = " ".join(value.split())
-    if len(text) <= limit:
-        return text
-    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:—") or text[:limit]
-    return cut + "…"
-
-
 def share_text(card: CardView) -> str:
-    """Title, the first thing to do, brand: a message a person can forward."""
-    action = _short(card.during[0] if card.during else card.summary)
-    return "\n".join((card.title, action, t(card.locale, "brand.footer")))
+    """The card's question and the brand: a clean caption a person can forward.
+
+    The invite link travels as the separate `url` parameter. The card body is
+    never pasted in: that would need a cut, and a «…» reads as the card's own
+    ending — so the shared message is the question itself, whole.
+    """
+    return "\n".join((card.title, t(card.locale, "brand.footer")))
 
 
 def share_url(username: str | None, card: CardView) -> str:
@@ -500,7 +493,7 @@ def render_card(
         quiz_buttons = [
             rich_button(
                 t(locale, "button.quiz"),
-                data=cb_quiz_next(card.slug, "start", secrets.token_hex(2)),
+                data=cb_quiz_next(card.slug, "start", secrets.token_hex(8)),
                 style="primary",
                 icon=("test", "✅"),
             )
@@ -634,7 +627,7 @@ def render_result(
         rich_row(
             rich_button(
                 t(locale, "button.retry"),
-                data=cb_quiz_next(slug, "start", secrets.token_hex(2)),
+                data=cb_quiz_next(slug, "start", secrets.token_hex(8)),
                 style="success" if passed else "primary",
                 icon=("refresh", "🔄"),
             )

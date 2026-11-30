@@ -27,7 +27,8 @@ uv run ruff check . && uv run mypy app
 uv run pytest -q
 ```
 
-CI гоняет те же четыре шага на Python 3.14. Pull request без зелёного CI не
+CI гоняет пять джоб на Python 3.14: `lint`, `types`, `test`, `content`, `image`
+(подробности — раздел 9 в [docs/RUN.md](docs/RUN.md)). Pull request без зелёного CI не
 мёржится.
 
 ## Коммиты и pull request

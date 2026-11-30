@@ -2,6 +2,7 @@
 
 Wire format: ``b1:<action>:<args>``, at most 64 UTF-8 bytes (Telegram limit).
 Screens are stateless: everything needed to redraw arrives in the callback.
+A quiz ``seed`` is at least 16 hex, so a forged tap cannot pick someone's session.
 
     b1:menu
     b1:cat:<slug>:<page>
@@ -82,6 +83,9 @@ _BARE = frozenset(
 _ADMIN_BARE = frozenset({"bc", "hint", "add"})
 _PAGES = frozenset({"cat", "card"})
 _HEX = frozenset("0123456789abcdef")
+# 16 hex = 2^64: a seed another user cannot guess, so a forged callback cannot
+# claim their quiz session.
+SEED_MIN = 16
 _BOOL_ARGS = frozenset({"yes", "no"})
 
 
@@ -125,7 +129,7 @@ def _option(option: int) -> str:
 
 
 def _seed(seed: str) -> str:
-    if len(seed) != 4 or not set(seed) <= _HEX:
+    if len(seed) < SEED_MIN or not set(seed) <= _HEX:
         raise ValueError(f"bad seed: {seed!r}")
     return seed
 
@@ -343,7 +347,7 @@ def _page_arg(raw: str) -> int | None:
 
 
 def _is_seed(raw: str) -> bool:
-    return len(raw) == 4 and set(raw) <= _HEX
+    return len(raw) >= SEED_MIN and set(raw) <= _HEX
 
 
 def parse_cb(data: str | None) -> Callback | None:

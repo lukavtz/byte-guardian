@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from aiogram.exceptions import TelegramRetryAfter
+from aiogram.types import InlineKeyboardMarkup
 
 from app.services import llm as service
 from app.ui import draft as ui_draft
@@ -111,6 +112,23 @@ async def test_status_sink_posts_once_then_edits_with_a_gap() -> None:
     assert bot.edit_message_text.await_args.kwargs["text"] == "Готово"
 
 
+async def test_status_finish_edits_the_status_and_sends_continuations() -> None:
+    bot = _bot()
+    sink = ui_draft.StatusEditSink(bot, chat_id=1, clock=_Clock())  # type: ignore[arg-type]
+
+    await sink.push("Думаю")
+    await sink.finish("слово " * 1000, None)
+
+    assert bot.edit_message_text.await_count == 1
+    edited = bot.edit_message_text.await_args.kwargs["text"]
+    assert len(edited) <= service.TEXT_LIMIT
+    texts = [call.kwargs["text"] for call in bot.send_message.await_args_list[1:]]
+    assert texts
+    joined = " ".join(" ".join([edited, *texts]).split())
+    assert joined == " ".join(("слово " * 1000).split())
+    assert "…" not in joined
+
+
 async def test_status_sink_sends_a_new_message_when_the_status_is_gone() -> None:
     bot = _bot()
     bot.edit_message_text.side_effect = RuntimeError("message to edit not found")
@@ -171,6 +189,23 @@ async def test_draft_finish_sanitizes_and_sends_exactly_once(monkeypatch: pytest
     # A rich message collapses raw newlines, so its breaks are `<br/>`.
     assert screen.html == "<b>Ответ</b><br/><br/>Два"
     assert bot.send_message_draft.await_count == 1
+
+
+async def test_draft_finish_sends_every_part_of_a_long_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    bot = _bot()
+    shown = AsyncMock(return_value=None)
+    monkeypatch.setattr(ui_draft, "show", shown)
+    sink = ui_draft.DraftSink(bot, chat_id=1, draft_id=42, clock=_Clock())  # type: ignore[arg-type]
+    markup = InlineKeyboardMarkup(inline_keyboard=[])
+
+    await sink.finish("слово " * 1000, markup)
+
+    assert shown.await_count > 1
+    screens = [call.args[2] for call in shown.await_args_list]
+    assert "…" not in "".join(screen.html for screen in screens)
+    assert all(screen.html for screen in screens)
+    assert screens[-1].keyboard is not None
+    assert all(screen.keyboard is None for screen in screens[:-1])
 
 
 async def test_draft_finish_falls_back_when_the_rich_send_fails(monkeypatch: pytest.MonkeyPatch) -> None:

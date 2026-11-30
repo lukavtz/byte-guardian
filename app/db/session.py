@@ -21,7 +21,10 @@ def normalize_database_url(database_url: str) -> str:
 def create_engine(database_url: str) -> AsyncEngine | None:
     if not database_url:
         return None
-    return create_async_engine(normalize_database_url(database_url), pool_pre_ping=True)
+    # hide_parameters: statement parameters stay out of engine.logger output.
+    return create_async_engine(
+        normalize_database_url(database_url), pool_pre_ping=True, hide_parameters=True
+    )
 
 
 def create_session_factory(database_url: str) -> SessionFactory | None:

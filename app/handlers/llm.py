@@ -28,8 +28,9 @@ from app.services.llm import (
     RateLimiter,
     build_messages,
     context_cards,
+    emergency,
     is_addressed,
-    strip_html,
+    split_answer,
     strip_mention,
 )
 from app.services.settings import set_chat_mode
@@ -174,6 +175,10 @@ def _cited_sources(answer: str, results: list[WebResult]) -> list[tuple[str, str
 
 async def _web_context(question: str, cards: list[CardView]) -> tuple[str, list[WebResult]]:
     """Search only on weak card coverage or a time-sensitive question."""
+    # A life-threat skips the network entirely: nothing from the web may dilute
+    # the emergency path. (Full PII stripping on the query is a separate fix.)
+    if emergency(question):
+        return "", []
     if len(cards) >= STRONG_CARDS and not WEB_QUESTION_RE.search(question):
         return "", []
     try:
@@ -379,8 +384,8 @@ async def respond(
                 bot=bot, chat_id=message.chat.id,
             )
         answer = llm_service.strip_answer_urls(llm_service.strip_intro(raw))
-        text = strip_html(answer)
-        if not text:
+        chunks = split_answer(answer)
+        if not chunks:
             await _fallback(
                 message, question, bot=bot, repository=repository,
                 locale=locale, group=group, sink=sink, failure=failure_text,
@@ -393,13 +398,20 @@ async def respond(
         )
         markup = _with_sources(markup, _cited_sources(raw, web_results))
         if sink is not None:
-            # Streamed or not, the sink owns the one final message: the status
-            # is edited in place, the draft becomes the answer. Never both.
+            # Streamed or not, the sink owns the final message: the status is
+            # edited in place, the draft becomes the answer. Never both.
             await _finish_sink(sink, answer, markup)
         else:
-            await _send(message, text, group=group, markup=markup)
+            # The controls ride the last part, where the reader already is.
+            for index, chunk in enumerate(chunks):
+                await _send(
+                    message,
+                    chunk,
+                    group=group,
+                    markup=markup if index + 1 == len(chunks) else None,
+                )
         if remember:
-            clean = re.sub(r"<[^>]+>", "", text)
+            clean = re.sub(r"<[^>]+>", "", "\n\n".join(chunks))
             HISTORY.append(
                 chat_id=message.chat.id, user_id=user_id, group=group, role="user", text=question
             )

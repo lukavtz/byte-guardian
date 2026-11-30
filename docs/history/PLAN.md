@@ -1,5 +1,7 @@
 # ByteBot Implementation Plan
 
+> **Статус: выполнено. Исторический документ.** План работы исполнен; оставлен для истории решений. Актуальные материалы — [DESIGN.md](../DESIGN.md), [adr/](../adr/) и текущий код.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Бот-справочник БЖД с маскотом Ба́йтом: 8 категорий угроз, карточки, тесты, поиск, ИИ в личке и группах, рассылка.

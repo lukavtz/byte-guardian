@@ -31,6 +31,7 @@ jobs:
       ALTARE_PORT: ${{ secrets.ALTARE_PORT }}
       ALTARE_USER: ${{ secrets.ALTARE_USER }}
       ALTARE_SSH_KEY: ${{ secrets.ALTARE_SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
     steps:
       - name: Preflight
         id: preflight
@@ -53,23 +54,31 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$ALTARE_SSH_KEY" > ~/.ssh/altare
           chmod 600 ~/.ssh/altare
-          for i in 1 2 3; do
-            if ssh-keyscan -p "${{ steps.preflight.outputs.port }}" -H "$ALTARE_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then
-              break
-            fi
-            echo "keyscan attempt $i failed, retrying"
-            sleep 3
-          done
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
+            echo "using pinned SSH_KNOWN_HOSTS"
+          else
+            echo "::warning::SSH_KNOWN_HOSTS not set; falling back to ssh-keyscan (TOFU)"
+            for i in 1 2 3; do
+              if ssh-keyscan -p "${{ steps.preflight.outputs.port }}" -H "$ALTARE_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then
+                break
+              fi
+              echo "keyscan attempt $i failed, retrying"
+              sleep 3
+            done
+          fi
 
       - name: Deploy over SSH (retry 3)
         if: steps.preflight.outputs.ok == '1'
         run: |
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then strict=yes; else strict=accept-new; fi
           for attempt in 1 2 3; do
             echo "deploy attempt $attempt/3"
             if ssh -i ~/.ssh/altare \
                 -p "${{ steps.preflight.outputs.port }}" \
                 -o BatchMode=yes -o ConnectTimeout=15 \
-                -o StrictHostKeyChecking=accept-new \
+                -o StrictHostKeyChecking=$strict \
                 "${{ steps.preflight.outputs.user }}@$ALTARE_HOST" \
                 'bash -s' <<'REMOTE'
           set -eu

@@ -87,6 +87,18 @@ def test_message_middlewares_are_outer_so_they_run_once(
     )
 
 
+def test_callback_rate_limit_is_outer_so_each_tap_counts_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dispatcher = _dispatcher(monkeypatch, FakeRepo())
+
+    outer = dispatcher.callback_query.outer_middleware._middlewares  # type: ignore[attr-defined]
+    inner = dispatcher.callback_query.middleware._middlewares  # type: ignore[attr-defined]
+    assert any(type(m).__name__ == "CallbackRateLimitMiddleware" for m in outer)
+    assert not any(type(m).__name__ == "CallbackRateLimitMiddleware" for m in inner)
+    assert any(type(m).__name__ == "CallbackAckMiddleware" for m in inner)
+
+
 @pytest.mark.asyncio
 async def test_startup_seeds_then_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     repo = FakeRepo()

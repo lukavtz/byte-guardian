@@ -203,10 +203,20 @@ def test_rich_html_keeps_breaks_for_rich_messages() -> None:
     assert service.rich_html("Один.\n\nДва.") == "Один.<br/><br/>Два."
 
 
-def test_answer_cap_is_eighteen_hundred_chars() -> None:
-    rendered = service.strip_html("я" * 2500)
-    assert rendered.endswith("…")
-    assert len(rendered) == service.TEXT_LIMIT + 1
+def test_long_answer_is_split_into_full_messages() -> None:
+    body = ("слово " * 1400).strip()
+    chunks = service.split_answer(body)
+
+    assert len(chunks) > 1
+    assert all(len(chunk) <= service.TEXT_LIMIT for chunk in chunks)
+    assert "…" not in "".join(chunks)
+    # Every word survives the cuts, so nothing ends mid-word.
+    assert " ".join(" ".join(chunks).split()) == " ".join(body.split())
+
+
+def test_short_answer_stays_one_message() -> None:
+    assert service.split_answer("я" * 2500) == [service.strip_html("я" * 2500)]
+    assert service.split_answer("") == []
 
 
 def test_system_prompt_asks_for_paragraphs_and_plain_steps() -> None:
@@ -343,6 +353,22 @@ async def test_send_gets_html_the_bot_api_accepts(monkeypatch: pytest.MonkeyPatc
     (text,) = sent
     assert text == "<b>Шаг.</b>\n\n• Перекройте газ"
     assert "<br" not in text
+
+
+async def test_long_answer_arrives_whole_across_messages(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = "слово " * 1000
+    monkeypatch.setattr(service, "client_for", lambda settings: _ok(body))
+    message = _message("что делать при запахе газа?")
+
+    await _respond(message, "что делать при запахе газа?")
+
+    assert message.answer.await_count > 1
+    sent = [call.args[0] for call in message.answer.await_args_list]
+    assert "…" not in "".join(sent)
+    assert " ".join(" ".join(sent).split()) == " ".join(body.split())
+    # The controls ride the final message only.
+    markups = [call.kwargs["reply_markup"] for call in message.answer.await_args_list]
+    assert markups[-1] is not None and all(item is None for item in markups[:-1])
 
 
 async def test_chat_mode_replies_with_one_styled_exit_button(monkeypatch: pytest.MonkeyPatch) -> None:

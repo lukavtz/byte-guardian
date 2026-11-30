@@ -17,7 +17,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from aiogram.types import InlineKeyboardMarkup, InputRichMessage
 
-from app.services.llm import draft_html, rich_html, strip_html
+from app.services.llm import draft_html, rich_html, split_answer, strip_html
 from app.ui.delivery import show
 from app.ui.render import RichScreen
 
@@ -88,20 +88,27 @@ class DraftSink:
             self._in_flight = False
 
     async def finish(self, text: str, markup: InlineKeyboardMarkup | None) -> None:
-        """Send the answer exactly once, then clear the ephemeral draft."""
+        """Send the answer, one message per chunk, then clear the draft."""
         if self._finished:
             return
         self._finished = True
-        plain = strip_html(text) or "…"
+        parts = split_answer(text, render=rich_html) or ["…"]
         try:
-            await show(self._bot, self._chat_id, RichScreen(rich_html(text) or "…", markup))
+            for index, part in enumerate(parts):
+                last = index + 1 == len(parts)
+                await show(self._bot, self._chat_id, RichScreen(part, markup if last else None))
         except Exception:
-            # The draft is chrome; the answer is not. One plain send instead.
+            # The draft is chrome; the answer is not. Plain sends instead.
             logger.warning("draft answer failed; sending plain text", exc_info=True)
-            with suppress(Exception):
-                await self._bot.send_message(
-                    chat_id=self._chat_id, text=plain, reply_markup=markup
-                )
+            plain = split_answer(text) or ["…"]
+            for index, part in enumerate(plain):
+                last = index + 1 == len(plain)
+                with suppress(Exception):
+                    await self._bot.send_message(
+                        chat_id=self._chat_id,
+                        text=part,
+                        reply_markup=markup if last else None,
+                    )
         finally:
             with suppress(Exception):
                 await self._bot.send_message_draft(
@@ -174,26 +181,40 @@ class StatusEditSink:
         if self._finished:
             return
         self._finished = True
-        safe = strip_html(text) or "…"
+        parts = split_answer(text) or ["…"]
         if self._message_id is None:
-            with suppress(Exception):
-                await self._bot.send_message(chat_id=self._chat_id, text=safe, reply_markup=markup)
+            await self._send_parts(parts, markup)
             return
         try:
             await self._bot.edit_message_text(
                 chat_id=self._chat_id,
                 message_id=self._message_id,
-                text=safe,
-                reply_markup=markup,
+                text=parts[0],
+                reply_markup=markup if len(parts) == 1 else None,
             )
         except Exception as error:
             # An unchanged status is already the desired state. Anything else
             # costs the message, never the answer.
-            if isinstance(error, TelegramBadRequest) and "message is not modified" in str(error):
-                return
-            logger.warning("status edit failed; sending the answer as a new message", exc_info=True)
+            unchanged = isinstance(error, TelegramBadRequest) and "message is not modified" in str(error)
+            if not unchanged:
+                logger.warning("status edit failed; sending the answer as a new message", exc_info=True)
+                with suppress(Exception):
+                    await self._bot.send_message(
+                        chat_id=self._chat_id,
+                        text=parts[0],
+                        reply_markup=markup if len(parts) == 1 else None,
+                    )
+        await self._send_parts(parts[1:], markup)
+
+    async def _send_parts(self, parts: list[str], markup: InlineKeyboardMarkup | None) -> None:
+        """Every part as its own message; the keyboard rides the last one."""
+        for offset, part in enumerate(parts):
             with suppress(Exception):
-                await self._bot.send_message(chat_id=self._chat_id, text=safe, reply_markup=markup)
+                await self._bot.send_message(
+                    chat_id=self._chat_id,
+                    text=part,
+                    reply_markup=markup if offset + 1 == len(parts) else None,
+                )
 
     async def close(self) -> None:
         return None

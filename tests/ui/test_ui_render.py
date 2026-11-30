@@ -161,7 +161,7 @@ def _screens() -> list[RichScreen]:
         render_category(_category(), [_threat()], LOCALE, 1, 1),
         render_card(_card(), LOCALE, 1, True),
         render_card(_card(), LOCALE, 1, True, can_game=True),
-        render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE),
+        render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE),
         render_result(2, 3, "fire-home", LOCALE, 2, 4),
         search_screen("пожар", [_threat()], LOCALE),
         render_not_found(LOCALE),
@@ -382,7 +382,7 @@ def test_action_buttons_are_verbs_without_trailing_dots() -> None:
     }
     assert any(label.endswith("‹ Назад") for label in card_labels)
 
-    answered = render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=0)
+    answered = render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=0)
     answered_labels = {re.sub(r"^[^\w]+", "", b["label"]) for b in _buttons(answered.html)}
     result_labels = {
         re.sub(r"^[^\w]+", "", b["label"])
@@ -475,7 +475,7 @@ def test_only_search_dropped_its_art() -> None:
 def test_card_and_quiz_use_the_category_artwork() -> None:
     card = render_card(_card(category_slug="chem"), LOCALE, 1, True)
     assert "<img " not in card.html
-    question = render_question(_quiz(), "rad-smoke", 1, 3, "a3f1", LOCALE)
+    question = render_question(_quiz(), "rad-smoke", 1, 3, "a3f10b2c3d4e5f60", LOCALE)
     assert _img_src(f"{ART}/rad.jpg") in question.html
     result = render_result(3, 3, "medical-aid", LOCALE)
     assert _img_src(f"{ART}/medical.jpg") in result.html
@@ -561,8 +561,8 @@ def test_every_screen_but_the_menu_and_chat_ends_with_one_success_menu_button() 
         render_category(_category(), [_threat()], LOCALE, 1, 1),
         render_card(_card(), LOCALE, page=1, has_quiz=True),
         render_card(_card(), LOCALE, page=1, has_quiz=False),
-        render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE),
-        render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=0),
+        render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE),
+        render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=0),
         render_result(2, 3, "fire-home", LOCALE),
         search_screen("пожар", [_threat()], LOCALE),
         search_screen("", [], LOCALE),
@@ -584,12 +584,12 @@ def test_menu_itself_has_no_menu_button() -> None:
 def test_menu_button_is_success_even_beside_a_primary_cta() -> None:
     for screen in (
         render_card(_card(), LOCALE, page=1, has_quiz=True),
-        render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=0),
+        render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=0),
     ):
         assert len(_primary(screen.html)) == 1
     for screen in (
         render_card(_card(), LOCALE, page=1, has_quiz=True),
-        render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=0),
+        render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=0),
         render_result(2, 3, "fire-home", LOCALE),
     ):
         menu = [b for b in _buttons(screen.html) if b["label"] == "🏠 Меню"]
@@ -632,13 +632,13 @@ def test_admin_row_is_appended_last_for_an_admin() -> None:
 def test_exactly_one_primary_where_a_screen_has_one() -> None:
     menu = render_menu([_category()], LOCALE)
     card = render_card(_card(), LOCALE, page=1, has_quiz=True)
-    answered = render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=0)
+    answered = render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=0)
     result = render_result(1, 3, "fire-home", LOCALE)
     for screen in (menu, card, answered, result):
         assert len(_primary(screen.html)) == 1
     for screen in (
         render_category(_category(), [_threat()], LOCALE, 1, 1),
-        render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE),
+        render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE),
         search_screen("пожар", [_threat()], LOCALE),
     ):
         assert not _primary(screen.html)
@@ -690,16 +690,17 @@ def test_sections_screen_never_exceeds_eight_categories() -> None:
     assert "b1:cat:c8:1" not in _data(screen.html)
 
 
-def test_chat_screen_has_one_styled_way_out() -> None:
+def test_chat_screen_has_a_green_menu_and_a_danger_way_out() -> None:
     screen = render_chat(LOCALE)
     assert "<h1>" in screen.html and "Чат с Байтом" in screen.html
     assert "Напишите вопрос по БЖД — отвечу по карточкам." in screen.html
     rows = _rows(screen.html)
-    assert len(rows) == 1 and len(rows[0]) == 1
-    exit_button = rows[0][0]
+    assert len(rows) == 2 and all(len(row) == 1 for row in rows)
+    menu, exit_button = rows[0][0], rows[1][0]
+    assert menu["data"] == "b1:menu" and menu["style"] == "success"
     assert exit_button["data"] == "b1:chat_exit"
     assert exit_button["style"] == "danger"
-    assert "Меню" not in exit_button["label"]
+    assert exit_button["label"] != menu["label"]
 
 
 # --- category ------------------------------------------------------------
@@ -951,16 +952,16 @@ def test_card_is_within_the_rich_limit() -> None:
 
 
 def test_question_offers_four_options_one_per_row() -> None:
-    screen = render_question(_quiz(), "fire-home", index=1, total=3, seed="a3f1", locale=LOCALE)
+    screen = render_question(_quiz(), "fire-home", index=1, total=3, seed="a3f10b2c3d4e5f60", locale=LOCALE)
     rows = _rows(screen.html)
 
     assert [len(row) for row in rows] == [1, 1, 1, 1, 1]
     answers = [parse_cb(button["data"]) for row in rows[:4] for button in row]
     assert [cb.extra for cb in answers] == [
-        ("q1", "0", "a3f1"),
-        ("q1", "1", "a3f1"),
-        ("q1", "2", "a3f1"),
-        ("q1", "3", "a3f1"),
+        ("q1", "0", "a3f10b2c3d4e5f60"),
+        ("q1", "1", "a3f10b2c3d4e5f60"),
+        ("q1", "2", "a3f10b2c3d4e5f60"),
+        ("q1", "3", "a3f10b2c3d4e5f60"),
     ]
     assert "Вопрос 1 из 3" in screen.html
     assert "Вопрос 1 из 3" in strip_premium(screen.html)
@@ -968,13 +969,23 @@ def test_question_offers_four_options_one_per_row() -> None:
     assert not _primary(screen.html)
 
 
+def test_quiz_buttons_carry_a_64_bit_seed() -> None:
+    """4 hex could be brute-forced; a generated session seed must be 16 hex."""
+    card = render_card(_card(), LOCALE, page=1, has_quiz=True)
+    result = render_result(2, 3, "fire-home", LOCALE)
+    for html in (card.html, result.html):
+        parsed = [parse_cb(button.get("data")) for button in _buttons(html)]
+        seeds = [cb.extra[-1] for cb in parsed if cb is not None and cb.action == "quiz_next"]
+        assert seeds and all(len(seed) == 16 for seed in seeds)
+
+
 def test_answered_question_marks_the_chosen_option() -> None:
-    correct = render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=0)
+    correct = render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=0)
     assert [b.get("style") for b in _buttons(correct.html)][:4] == ["success", None, None, None]
     assert "Сначала вызов пожарной охраны." in correct.html
     assert parse_cb(_primary(correct.html)[0]["data"]).action == "quiz_next"
 
-    wrong = render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=2)
+    wrong = render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=2)
     assert [b.get("style") for b in _buttons(wrong.html)][:4] == ["success", None, "danger", None]
 
 
@@ -1138,12 +1149,12 @@ def test_quiz_styles_per_screen() -> None:
         "success",
     ]
 
-    question = render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE)
+    question = render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE)
     assert [(button["data"], button["style"]) for button in _emphasized(question.html)] == [
         ("b1:menu", "success")
     ]
 
-    answered = render_question(_quiz(), "fire-home", 1, 3, "a3f1", LOCALE, chosen=1)
+    answered = render_question(_quiz(), "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE, chosen=1)
     styles = [button.get("style") for button in _buttons(answered.html)]
     assert styles[:4] == ["success", "danger", None, None]
     assert [button["style"] for button in _emphasized(answered.html)] == [
@@ -1190,7 +1201,7 @@ def test_search_and_quiz_never_clip_normal_text() -> None:
         options=tuple(f"Вариант ответа номер {i}" for i in range(4)),
         explanation="Сначала вызовите пожарную охрану по номеру 101.",
     )
-    html = render_question(quiz, "fire-home", 1, 3, "a3f1", LOCALE).html
+    html = render_question(quiz, "fire-home", 1, 3, "a3f10b2c3d4e5f60", LOCALE).html
     assert "…" not in html
     for text in (quiz.prompt, *quiz.options):
         assert text in html
@@ -1230,19 +1241,21 @@ def test_share_url_encodes_the_deep_link_and_a_human_message() -> None:
 
     assert url.startswith("https://t.me/share/url?")
     assert query["url"] == ["https://t.me/byte_bot?start=card_fire-home"]
-    assert query["text"] == ["Пожар в квартире\nЗвоните 101\nБайт · ТИСБИ"]
+    assert query["text"] == ["Пожар в квартире\nБайт · ТИСБИ"]
     assert "%20" in url and "+" not in url
     assert "—" not in url and "…" not in query["text"][0]
 
 
-def test_share_text_trims_a_long_action_without_cutting_a_word() -> None:
+def test_share_text_is_the_question_whole_without_an_ellipsis() -> None:
     card = dataclasses.replace(_card(), during=(), summary="слово " * 60)
     lines = share_text(card).splitlines()
 
-    assert lines[0] == "Пожар в квартире"
-    assert lines[-1] == "Байт · ТИСБИ"
-    assert lines[1].endswith("…") and len(lines[1]) <= 181
-    assert lines[1][:-1].rstrip().endswith("слово")
+    assert lines == ["Пожар в квартире", "Байт · ТИСБИ"]
+    assert "слово" not in share_text(card)
+    assert "…" not in share_text(card)
+    # The invite link is the `url` parameter, not text pasted into the caption.
+    query = parse_qs(urlparse(share_url("byte_bot", card)).query)
+    assert query["url"] == ["https://t.me/byte_bot?start=card_fire-home"]
 
 
 def test_share_without_a_username_still_shares_the_text() -> None:

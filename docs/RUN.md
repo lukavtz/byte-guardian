@@ -197,7 +197,7 @@ root с `--no-dev`. Образ выставляет `UV_NO_DEV=1`; при пра
 ## 8. Прод: Altare, Ubuntu 24.04
 
 Прод не контейнер: `bot` и `worker` — обычные процессы под supervisor на VPS
-Altare (Ubuntu 24.04). Postgres 16 и Redis 7 стоят на том же хосте из apt.
+Altare (Ubuntu 24.04). Postgres 18 и Redis 8 стоят на том же хосте из apt.
 Режим — `polling`: входящий порт наружу не нужен, домен и TLS не требуются.
 
 Схема: `/opt/bytebot` (код + `.venv` + `.env`) → supervisor → `/var/log/bytebot-*.log`.
@@ -207,12 +207,12 @@ Altare (Ubuntu 24.04). Postgres 16 и Redis 7 стоят на том же хос
 
 ```bash
 sudo apt update
-sudo apt install -y postgresql-16 redis-server supervisor git curl
+sudo apt install -y postgresql-18 redis-server supervisor git curl
 curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
 ```
 
 Python отдельно не ставится: `uv` тянет 3.14 сам (`uv python install 3.14`).
-Postgres слушает только localhost (`/etc/postgresql/16/main/postgresql.conf`),
+Postgres слушает только localhost (`/etc/postgresql/18/main/postgresql.conf`),
 Redis — тоже (`bind 127.0.0.1` в `/etc/redis/redis.conf`, пароль в `requirepass`).
 
 ### Код и зависимости

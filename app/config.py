@@ -6,13 +6,13 @@ from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.runtime.secrets import read_secret, require_secrets
 
 TOKEN_PATTERN = re.compile(r"^\d{6,}:[A-Za-z0-9_-]{30,}$")
-SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
+SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,256}$")
 HTTPS_URL_PATTERN = re.compile(r"^https://\S+$")
 
 FILE_BACKED_SECRETS = (
@@ -58,8 +58,6 @@ class Settings(BaseSettings):
     queue_max_attempts: int = Field(default=5, ge=1)
     queue_visibility_timeout_seconds: int = Field(default=60, ge=1)
     worker_id: str = ""
-    miniapp_session_ttl_seconds: int = Field(default=86400, ge=300, le=2592000)
-    miniapp_allowed_origins: str = ""
     otel_exporter_otlp_endpoint: str = ""
     otel_service_name: str = ""
     sentry_dsn: str = ""
@@ -80,14 +78,14 @@ class Settings(BaseSettings):
             raise ValueError("BOT_TOKEN must look like <bot id>:<token>")
         return value
 
-    @field_validator("webhook_secret")
-    @classmethod
-    def _validate_webhook_secret(cls, value: str) -> str:
-        if value and not SECRET_PATTERN.match(value):
+    @model_validator(mode="after")
+    def _validate_webhook_secret(self) -> Settings:
+        # Only webhook mode needs the secret; polling must not require it.
+        if self.bot_mode == "webhook" and not SECRET_PATTERN.match(self.webhook_secret):
             raise ValueError(
-                "WEBHOOK_SECRET must be 1-256 characters of A-Z, a-z, 0-9, _ or -"
+                "WEBHOOK_SECRET must be 16-256 characters of A-Z, a-z, 0-9, _ or -"
             )
-        return value
+        return self
 
     @field_validator("webhook_url")
     @classmethod
