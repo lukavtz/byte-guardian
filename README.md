@@ -17,7 +17,7 @@
   <a href="https://github.com/lukavtz/byte-guardian/pkgs/container/byte-guardian"><img alt="Package: ghcr.io/lukavtz/byte-guardian" src="https://img.shields.io/badge/package-ghcr.io%2Flukavtz%2Fbyte--guardian-2496ED?logo=docker&logoColor=white&style=flat-square"></a>
 </p>
 
-<p align="center">Живой бот — <a href="https://t.me/ByteTisbi_bot">@ByteTisbi_bot</a>. Прод — Altare, Ubuntu 24.04, polling.</p>
+<p align="center">Живой бот — <a href="https://t.me/ByteTisbi_bot">@ByteTisbi_bot</a>. Прод — VPS (Ubuntu 24.04), polling.</p>
 
 <p align="center"><sub>CI: lint, types, tests, content sources, image build; CD: auto-deploy on main.</sub></p>
 
@@ -62,7 +62,7 @@
 
 ## Быстрый старт
 
-Публичный инстанс — [@ByteTisbi_bot](https://t.me/ByteTisbi_bot). Локально нужен только Podman; прод — нативно на Altare, [docs/RUN.md](docs/RUN.md#8-прод-altare-ubuntu-2404).
+Публичный инстанс — [@ByteTisbi_bot](https://t.me/ByteTisbi_bot). Локально нужен только Podman; прод — нативно на VPS, [docs/RUN.md](docs/RUN.md#8-прод-vps-ubuntu-2404).
 
 ```bash
 cp .env.example .env     # BOT_TOKEN, WEBHOOK_SECRET, POSTGRES_PASSWORD, REDIS_PASSWORD, LLM_API_KEY
