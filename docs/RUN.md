@@ -194,10 +194,12 @@ root с `--no-dev`. Образ выставляет `UV_NO_DEV=1`; при пра
 читает его раньше `_env_file=None`. Запускайте тесты в чистом окружении
 (`unset WEBHOOK_SECRET` или новый терминал).
 
-## 8. Прод: Altare, Ubuntu 24.04
+## 8. Прод: VPS, Ubuntu 24.04
 
-Прод не контейнер: `bot` и `worker` — обычные процессы под supervisor на VPS
-Altare (Ubuntu 24.04). Postgres 18 и Redis 8 стоят на том же хосте из apt.
+Прод не контейнер: `bot` и `worker` — обычные процессы под supervisor на
+VPS (Ubuntu 24.04). PostgreSQL и Redis стоят на том же хосте из apt: на
+24.04 это PG16 и Redis 7 (Redis слушает `127.0.0.1:6380`, чтобы не
+пересечься с другими сервисами хоста).
 Режим — `polling`: входящий порт наружу не нужен, домен и TLS не требуются.
 
 Схема: `/opt/bytebot` (код + `.venv` + `.env`) → supervisor → `/var/log/bytebot-*.log`.
@@ -207,13 +209,13 @@ Altare (Ubuntu 24.04). Postgres 18 и Redis 8 стоят на том же хос
 
 ```bash
 sudo apt update
-sudo apt install -y postgresql-18 redis-server supervisor git curl
+sudo apt install -y postgresql redis-server supervisor git curl
 curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
 ```
 
 Python отдельно не ставится: `uv` тянет 3.14 сам (`uv python install 3.14`).
-Postgres слушает только localhost (`/etc/postgresql/18/main/postgresql.conf`),
-Redis — тоже (`bind 127.0.0.1` в `/etc/redis/redis.conf`, пароль в `requirepass`).
+Postgres слушает только localhost; Redis — тоже (`bind 127.0.0.1`,
+`port 6380`, пароль в `requirepass` в `/etc/redis/redis.conf`).
 
 ### Код и зависимости
 
@@ -225,6 +227,19 @@ uv sync --frozen --no-dev
 ```
 
 `.venv/bin/python` — тот самый интерпретатор, который запускает supervisor.
+
+`load_settings()` проверяет обязательные секреты в `os.environ` **до** чтения
+`.env`, поэтому supervisor-программы запускают обёртки, которые сами
+экспортируют файл:
+
+```bash
+# /opt/bytebot/run-bot.sh (и run-worker.sh с app.worker)
+#!/bin/bash
+set -a; . /opt/bytebot/.env; set +a
+exec /usr/local/bin/uv run python -m app.main
+```
+
+`command=` в `/etc/supervisor/conf.d/bytebot.conf` указывает на эти скрипты.
 
 ### `.env`
 
@@ -418,15 +433,16 @@ bytebot-bot bytebot-worker`, затем `/healthz` и `/readyz` — деплой
 Секреты репозитория (значения не коммитим и не печатаем):
 
 ```bash
-gh secret set ALTARE_HOST --body "<host>"     # se-kna01.altare.global — хост без порта
-gh secret set ALTARE_PORT --body "<port>"     # 25699
-gh secret set ALTARE_SSH_KEY < ~/.ssh/altare  # приватный ключ деплоя
+gh secret set ALTARE_HOST --body "<host>"     # IP/домен VPS — без порта
+gh secret set ALTARE_PORT --body "22"
+gh secret set ALTARE_SSH_KEY < ~/.ssh/bytebot-deploy  # приватный ключ деплоя
+gh secret set SSH_KNOWN_HOSTS < <(ssh-keyscan -p 22 <host>)  # пиннинг хоста
 # опционально: пользователь SSH, по умолчанию root
 gh secret set ALTARE_USER --body "<user>"
 ```
 
 Ключ деплоя — отдельная пара, без пароля (`ssh-keygen -t ed25519 -C deploy
--f ~/.ssh/altare -N ''`), публичная часть в `~/.ssh/authorized_keys` на
+-f ~/.ssh/bytebot-deploy -N ''`), публичная часть в `~/.ssh/authorized_keys` на
 проде. Скрипт деплоя вызывает `sudo supervisorctl` и читает `.env` из
 `/opt/bytebot`, то есть пользователю нужно право `sudo` на
 `supervisorctl` без пароля:
@@ -443,25 +459,25 @@ gh run watch
 gh run view --log-failed
 ```
 
-## 10. Runbook: прод-хост Altare недоступен
+## 10. Runbook: прод-хост VPS недоступен
 
 Симптомы: CI зелёный, а @ByteTisbi_bot молчит; `getWebhookInfo` показывает растущий
 `pending_update_count`. Деплой падает на загрузке SSH-хоста: TCP-порт открыт
 (`nc -z $ALTARE_HOST $ALTARE_PORT` проходит), но SSH-баннер не приходит —
 `Connection timed out during banner exchange`, `ssh_exchange_identification:
 Connection closed by remote host`, `kex_exchange_identification: banner exchange:
-Connection timed out`. Это не сеть CI и не ключи: хост выключен или остановлен
-на платформе Altare.
+Connection timed out`. Это не сеть CI и не ключи: хост выключен, остановлен
+или sshd не запущен на стороне провайдера VPS.
 
 Шаги (владелец аккаунта):
 
 ```bash
-altr login              # вход владельца
-altr ws list            # найти воркспейс с прод-сервером
-altr server             # состояние сервера
+altr login              # (если прод ещё на Altare) вход владельца
+altr ws list            # (если прод ещё на Altare) найти воркспейс
+# на VPS: панель провайдера → питание/статус сервера
 ```
 
-Включить/запустить хост (`altr ws start <ws>` или Start в панели Altare). Затем
+Включить/запустить хост в панели провайдера VPS. Затем
 проверить, что SSH снова отвечает баннером:
 
 ```bash
@@ -485,7 +501,7 @@ gh run watch <run-id>
 ```
 
 Если SSH-попытка падает по баннеру, workflow печатает `::error::`-подсказку
-про Altare и `docs/RUN.md §Runbook` — деплой не бесконечно ретраит мёртвый хост.
+про VPS и `docs/RUN.md §Runbook` — деплой не бесконечно ретраит мёртвый хост.
 
 ### Что проверяет новый гейт живости
 
