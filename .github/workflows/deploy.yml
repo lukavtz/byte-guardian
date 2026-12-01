@@ -75,12 +75,14 @@ jobs:
           if [ -n "$SSH_KNOWN_HOSTS" ]; then strict=yes; else strict=accept-new; fi
           for attempt in 1 2 3; do
             echo "deploy attempt $attempt/3"
-            if ssh -i ~/.ssh/altare \
+            ssh_log=$(mktemp)
+            set +e
+            ssh -i ~/.ssh/altare \
                 -p "${{ steps.preflight.outputs.port }}" \
                 -o BatchMode=yes -o ConnectTimeout=15 \
                 -o StrictHostKeyChecking=$strict \
                 "${{ steps.preflight.outputs.user }}@$ALTARE_HOST" \
-                'bash -s' <<'REMOTE'
+                'bash -s' 2>&1 <<'REMOTE' | tee "$ssh_log"
           set -eu
           export PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH
           cd /opt/bytebot
@@ -111,6 +113,19 @@ jobs:
           for i in $(seq 1 30); do
             if curl -fsS -o /dev/null localhost:8080/healthz \
                && curl -fsS -o /dev/null localhost:8080/readyz; then
+              status=$(/usr/bin/supervisorctl status bytebot-bot bytebot-worker || true)
+              echo "$status"
+              if ! grep -Eq '^bytebot-bot[[:space:]].*RUNNING' <<< "$status" \
+                 || ! grep -Eq '^bytebot-worker[[:space:]].*RUNNING' <<< "$status"; then
+                echo "supervisor: bot or worker is not RUNNING" >&2
+                tail -n 50 /var/log/bytebot-bot.log >&2 || true
+                exit 1
+              fi
+              if ! /root/.local/bin/uv run python scripts/deploy/verify_polling.py; then
+                echo "polling liveness check failed" >&2
+                tail -n 50 /var/log/bytebot-bot.log >&2 || true
+                exit 1
+              fi
               echo "health: ok"; exit 0
             fi
             sleep 2
@@ -119,9 +134,16 @@ jobs:
           tail -n 50 /var/log/bytebot-bot.log >&2 || true
           exit 1
           REMOTE
-            then
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              rm -f "$ssh_log"
               exit 0
             fi
+            if grep -Eqi 'banner|closed by remote|timed out' "$ssh_log"; then
+              echo "::error::Altare host likely stopped/powered off — run 'altr login && altr ws list' (start the server if it is stopped), then rerun the deploy; see docs/RUN.md §Runbook: прод-хост Altare недоступен" >&2
+            fi
+            rm -f "$ssh_log"
             if [ "$attempt" -lt 3 ]; then
               echo "deploy attempt $attempt failed (transient SSH banner timeout?), retrying in 12s" >&2
               sleep 12

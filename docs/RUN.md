@@ -442,3 +442,73 @@ gh run list --workflow ci --limit 5
 gh run watch
 gh run view --log-failed
 ```
+
+## 10. Runbook: прод-хост Altare недоступен
+
+Симптомы: CI зелёный, а @ByteTisbi_bot молчит; `getWebhookInfo` показывает растущий
+`pending_update_count`. Деплой падает на загрузке SSH-хоста: TCP-порт открыт
+(`nc -z $ALTARE_HOST $ALTARE_PORT` проходит), но SSH-баннер не приходит —
+`Connection timed out during banner exchange`, `ssh_exchange_identification:
+Connection closed by remote host`, `kex_exchange_identification: banner exchange:
+Connection timed out`. Это не сеть CI и не ключи: хост выключен или остановлен
+на платформе Altare.
+
+Шаги (владелец аккаунта):
+
+```bash
+altr login              # вход владельца
+altr ws list            # найти воркспейс с прод-сервером
+altr server             # состояние сервера
+```
+
+Включить/запустить хост (`altr ws start <ws>` или Start в панели Altare). Затем
+проверить, что SSH снова отвечает баннером:
+
+```bash
+ssh -p "$ALTARE_PORT" "$ALTARE_USER"@"$ALTARE_HOST" 'echo ok'   # должно вернуть ok
+```
+
+После старта хоста — состояние процессов и бота:
+
+```bash
+sudo supervisorctl status bytebot-bot bytebot-worker   # оба RUNNING
+sudo tail -n 50 /var/log/bytebot-bot.log               # есть "Run polling for bot @"
+curl -fsS localhost:8080/healthz && curl -fsS localhost:8080/readyz
+```
+
+Перезапустить деплой (`workflow_run` сам не повторится — перезапускать тот же прогон):
+
+```bash
+gh run list --workflow deploy --limit 5
+gh run rerun <run-id> --failed
+gh run watch <run-id>
+```
+
+Если SSH-попытка падает по баннеру, workflow печатает `::error::`-подсказку
+про Altare и `docs/RUN.md §Runbook` — деплой не бесконечно ретраит мёртвый хост.
+
+### Что проверяет новый гейт живости
+
+Деплой больше не верит только `/healthz` + `/readyz` (они видят лишь БД и Redis):
+
+- `supervisorctl status bytebot-bot bytebot-worker` — оба процесса должны быть `RUNNING`;
+- `uv run python scripts/deploy/verify_polling.py`:
+  - последние 200 строк `/var/log/bytebot-bot.log` содержат `Run polling for bot @`,
+    а повторяющихся `TelegramConflictError` / `Failed to fetch updates` меньше трёх;
+  - `getWebhookInfo`: `url` пуст (режим polling) — жёсткая проверка; сетевые ошибки — до 3 попыток;
+  - `pending_update_count > 0` — только предупреждение в stderr (обновления, накопившиеся за рестарт, сходят за секунды), не провал;
+  - коды: `0` — ok, `1` — провал, `2` — Telegram API недоступен; `BOT_TOKEN` никогда не печатается.
+
+При любом провале гейта деплой печатает `tail -n 50 /var/log/bytebot-bot.log` и
+завершается с ошибкой.
+
+### `getUpdates` для проверки живости запрещён
+
+Ручной `getUpdates` забирает long-poll у живого бота: Telegram отдаёт апдейты
+одному потребителю, а прежний запрос завершает ошибкой 409 — исправный бот уходит
+в conflict-backoff, и часть апдейтов может потеряться. Поэтому `getUpdates` нет
+ни в скриптах, ни в workflow; такие пробы нельзя делать и вручную. Прежние
+ручные пробы могли на время мешать живому боту.
+
+Настоящая проверка живости: отправить боту `/start` и получить ответ, а
+`getWebhookInfo.pending_update_count` должен оставаться 0 и не расти.
